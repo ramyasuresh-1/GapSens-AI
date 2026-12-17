@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+:root {
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  color: #dbe7f3;
+  background: #07111f;
+  --bg: #07111f;
+  --bg-raised: #0b1728;
+  --surface: #101e31;
+  --surface-soft: #13243a;
+  --border: #20334b;
+  --border-strong: #2c4662;
+  --text: #e8f0f8;
+  --muted: #8fa4ba;
+  --primary: #58c4d6;
+  --primary-strong: #2d9daf;
+  --success: #58c99b;
+  --warning: #e7b865;
+  --danger: #ed7f88;
+  --radius: 10px;
+  --shadow: 0 16px 40px rgb(0 0 0 / 18%);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  background-image: linear-gradient(135deg, rgb(23 52 77 / 16%), transparent 38%), linear-gradient(315deg, rgb(17 91 105 / 8%), transparent 42%);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+a {
+  transition: outline-offset 150ms ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+::selection { background: rgb(88 196 214 / 28%); color: white; }

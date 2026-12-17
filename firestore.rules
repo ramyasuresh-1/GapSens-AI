@@ -1,0 +1,260 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userProfile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function sameSchool(schoolId) { return signedIn() && userProfile().schoolId == schoolId; }
+    function isAdmin() { return signedIn() && userProfile().role == 'ADMIN' && userProfile().profileStatus == 'ACTIVE'; }
+    function isTeacher() { return signedIn() && userProfile().role == 'TEACHER' && userProfile().profileStatus == 'ACTIVE'; }
+    function ownsTeacherAssignment(teacherId) { return isTeacher() && get(/databases/$(database)/documents/teachers/$(teacherId)).data.uid == request.auth.uid; }
+    function ownsTeacherScope(classId, sectionId) { return isTeacher() && exists(/databases/$(database)/documents/teacherScopes/$(request.auth.uid + '_' + classId + '_' + sectionId)); }
+    function ownsTeacherClass(classId) { return isTeacher() && exists(/databases/$(database)/documents/teacherClassScopes/$(request.auth.uid + '_' + classId)); }
+    function ownsTeacherSubject(subjectId, classId) { return isTeacher() && exists(/databases/$(database)/documents/teacherSubjectScopes/$(request.auth.uid + '_' + subjectId + '_' + classId)); }
+    function ownsTeacherAcademicScope(classId, sectionId, subjectId) { return ownsTeacherScope(classId, sectionId) && ownsTeacherSubject(subjectId, classId); }
+    function isStudent() { return signedIn() && userProfile().role == 'STUDENT' && userProfile().profileStatus == 'ACTIVE'; }
+    function ownsStudentClass(classId) { return isStudent() && exists(/databases/$(database)/documents/studentClassScopes/$(request.auth.uid + '_' + classId)); }
+    function ownsStudentSection(sectionId) { return isStudent() && exists(/databases/$(database)/documents/studentSectionScopes/$(request.auth.uid + '_' + sectionId)); }
+    function ownsStudentSubject(subjectId) { return isStudent() && exists(/databases/$(database)/documents/studentSubjectScopes/$(request.auth.uid + '_' + subjectId)); }
+    function ownsStudentTeacher(teacherId) { return isStudent() && exists(/databases/$(database)/documents/studentTeacherScopes/$(request.auth.uid + '_' + teacherId)); }
+    function ownsStudentAcademic(classId, sectionId, subjectId) { return isStudent() && exists(/databases/$(database)/documents/studentClassScopes/$(request.auth.uid + '_' + classId)) && exists(/databases/$(database)/documents/studentSectionScopes/$(request.auth.uid + '_' + sectionId)) && exists(/databases/$(database)/documents/studentSubjectScopes/$(request.auth.uid + '_' + subjectId)); }
+    function published() { return resource.data.status == 'PUBLISHED'; }
+    function validAnnouncementTarget() { return resource.data.type == 'SCHOOL' || resource.data.type == 'CLASS' && resource.data.classId != null || resource.data.type == 'SECTION' && resource.data.classId != null && resource.data.sectionId != null; }
+    function ownsInterventionScope(data) { return ownsTeacherAcademicScope(data.classId, data.sectionId, data.subjectId) && exists(/databases/$(database)/documents/studentClassScopes/$(data.studentUid + '_' + data.classId)) && exists(/databases/$(database)/documents/studentSectionScopes/$(data.studentUid + '_' + data.sectionId)) && get(/databases/$(database)/documents/studentClassScopes/$(data.studentUid + '_' + data.classId)).data.schoolId == data.schoolId && get(/databases/$(database)/documents/studentSectionScopes/$(data.studentUid + '_' + data.sectionId)).data.schoolId == data.schoolId; }
+
+    match /users/{uid} {
+      allow get: if signedIn() && uid == request.auth.uid;
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId);
+      allow create, update: if signedIn() && uid == request.auth.uid;
+      allow update: if isAdmin() && sameSchool(resource.data.schoolId)
+        && request.resource.data.schoolId == resource.data.schoolId
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.profileStatus in ['ACTIVE', 'INACTIVE', 'PENDING'];
+    }
+
+    match /schools/{schoolId} {
+      allow read: if sameSchool(schoolId);
+      allow write: if isAdmin() && sameSchool(schoolId);
+    }
+
+    match /admins/{adminId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+    }
+
+    match /teachers/{teacherId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow read: if isTeacher() && resource.data.uid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow get: if ownsStudentTeacher(teacherId) && sameSchool(resource.data.schoolId);
+    }
+
+    match /students/{studentId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isStudent() && resource.data.uid == request.auth.uid && sameSchool(resource.data.schoolId)
+        || ownsTeacherScope(resource.data.classId, resource.data.sectionId) && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+    }
+
+    match /classes/{classId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow read: if ownsTeacherClass(resource.data.classId) && sameSchool(resource.data.schoolId);
+      allow get: if ownsStudentClass(classId) && sameSchool(resource.data.schoolId);
+    }
+
+    match /sections/{sectionId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow read: if ownsTeacherClass(resource.data.classId) && sameSchool(resource.data.schoolId);
+      allow get: if ownsStudentSection(sectionId) && sameSchool(resource.data.schoolId);
+    }
+
+    match /subjects/{subjectId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow read: if ownsTeacherSubject(resource.data.subjectId, resource.data.classId) && sameSchool(resource.data.schoolId);
+      allow get: if ownsStudentSubject(subjectId) && sameSchool(resource.data.schoolId);
+    }
+
+    match /teacherAssignments/{assignmentId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow read: if ownsTeacherAssignment(resource.data.teacherId) && sameSchool(resource.data.schoolId);
+    }
+
+    match /studentSubjects/{studentSubjectId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId)
+        || ownsTeacherScope(resource.data.classId, resource.data.sectionId) && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+    }
+
+    match /studentClassScopes/{scopeId} {
+      allow get: if isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow delete: if isAdmin() && sameSchool(resource.data.schoolId);
+    }
+
+    match /studentSectionScopes/{scopeId} {
+      allow get: if isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow delete: if isAdmin() && sameSchool(resource.data.schoolId);
+    }
+
+    match /studentSubjectScopes/{scopeId} {
+      allow get: if isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow delete: if isAdmin() && sameSchool(resource.data.schoolId);
+    }
+
+    match /studentTeacherScopes/{scopeId} {
+      allow get: if isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+      allow delete: if isAdmin() && sameSchool(resource.data.schoolId);
+    }
+
+    match /assessments/{assessmentId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId) && ownsTeacherAcademicScope(resource.data.classId, resource.data.sectionId, resource.data.subjectId)
+        || isStudent() && request.auth.uid in resource.data.studentUids && sameSchool(resource.data.schoolId);
+      allow create, update: if isTeacher() && request.resource.data.teacherUid == request.auth.uid && sameSchool(request.resource.data.schoolId) && ownsTeacherAcademicScope(request.resource.data.classId, request.resource.data.sectionId, request.resource.data.subjectId)
+        && request.resource.data.title != '' && request.resource.data.maxMarks is number && request.resource.data.maxMarks > 0;
+    }
+
+    match /assessmentResults/{resultId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId)
+        || isTeacher() && get(/databases/$(database)/documents/assessments/$(resource.data.assessmentId)).data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId)
+          && ownsTeacherAcademicScope(get(/databases/$(database)/documents/assessments/$(resource.data.assessmentId)).data.classId, get(/databases/$(database)/documents/assessments/$(resource.data.assessmentId)).data.sectionId, get(/databases/$(database)/documents/assessments/$(resource.data.assessmentId)).data.subjectId);
+      allow create: if isTeacher() && get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.teacherUid == request.auth.uid && sameSchool(request.resource.data.schoolId)
+        && ownsTeacherAcademicScope(get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.classId, get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.sectionId, get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.subjectId)
+        && get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.schoolId == request.resource.data.schoolId
+        && request.resource.data.studentUid in get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.studentUids
+        && request.resource.data.marksObtained is number && request.resource.data.maxMarks is number
+        && request.resource.data.maxMarks > 0 && request.resource.data.marksObtained >= 0
+        && request.resource.data.marksObtained <= request.resource.data.maxMarks;
+      allow update: if isTeacher() && resource.data.studentUid == request.resource.data.studentUid && resource.data.assessmentId == request.resource.data.assessmentId
+        && get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.teacherUid == request.auth.uid && sameSchool(request.resource.data.schoolId)
+        && resource.data.schoolId == request.resource.data.schoolId
+        && ownsTeacherAcademicScope(get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.classId, get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.sectionId, get(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)).data.subjectId)
+        && request.resource.data.marksObtained is number && request.resource.data.maxMarks is number
+        && request.resource.data.maxMarks > 0 && request.resource.data.marksObtained >= 0
+        && request.resource.data.marksObtained <= request.resource.data.maxMarks;
+    }
+
+    match /academicAssignments/{assignmentId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId)
+        || ownsStudentAcademic(resource.data.classId, resource.data.sectionId, resource.data.subjectId) && sameSchool(resource.data.schoolId);
+      allow create, update: if isTeacher() && request.resource.data.teacherUid == request.auth.uid && sameSchool(request.resource.data.schoolId);
+    }
+
+    match /quizzes/{quizId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId)
+        || ownsStudentAcademic(resource.data.classId, resource.data.sectionId, resource.data.subjectId) && sameSchool(resource.data.schoolId);
+      allow create, update: if isTeacher() && request.resource.data.teacherUid == request.auth.uid && sameSchool(request.resource.data.schoolId);
+    }
+
+    match /learningMaterials/{materialId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId) && ownsTeacherAcademicScope(resource.data.classId, resource.data.sectionId, resource.data.subjectId)
+        || isStudent() && resource.data.status == 'ACTIVE' && ownsStudentAcademic(resource.data.classId, resource.data.sectionId, resource.data.subjectId) && sameSchool(resource.data.schoolId);
+      allow create: if isTeacher() && request.resource.data.materialId == materialId && request.resource.data.teacherUid == request.auth.uid && sameSchool(request.resource.data.schoolId) && ownsTeacherAcademicScope(request.resource.data.classId, request.resource.data.sectionId, request.resource.data.subjectId);
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId) && ownsTeacherAcademicScope(resource.data.classId, resource.data.sectionId, resource.data.subjectId) && request.resource.data.schoolId == resource.data.schoolId && request.resource.data.teacherUid == resource.data.teacherUid && request.resource.data.classId == resource.data.classId && request.resource.data.sectionId == resource.data.sectionId && request.resource.data.subjectId == resource.data.subjectId;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId) && ownsTeacherAcademicScope(resource.data.classId, resource.data.sectionId, resource.data.subjectId);
+    }
+
+    match /materialAssignments/{materialAssignmentId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isTeacher() && resource.data.assignedBy == request.auth.uid && sameSchool(resource.data.schoolId) && ownsTeacherAcademicScope(resource.data.classId, resource.data.sectionId, resource.data.subjectId)
+        || isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create: if isTeacher() && request.resource.data.materialAssignmentId == materialAssignmentId && request.resource.data.assignedBy == request.auth.uid && request.resource.data.status == 'ASSIGNED' && sameSchool(request.resource.data.schoolId) && ownsTeacherAcademicScope(request.resource.data.classId, request.resource.data.sectionId, request.resource.data.subjectId) && exists(/databases/$(database)/documents/learningMaterials/$(request.resource.data.materialId)) && get(/databases/$(database)/documents/learningMaterials/$(request.resource.data.materialId)).data.teacherUid == request.auth.uid && get(/databases/$(database)/documents/learningMaterials/$(request.resource.data.materialId)).data.schoolId == request.resource.data.schoolId && exists(/databases/$(database)/documents/studentClassScopes/$(request.resource.data.studentUid + '_' + request.resource.data.classId)) && exists(/databases/$(database)/documents/studentSectionScopes/$(request.resource.data.studentUid + '_' + request.resource.data.sectionId));
+      allow update: if isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'completedAt', 'updatedAt', 'updatedBy']) && ((resource.data.status == 'ASSIGNED' && request.resource.data.status == 'STARTED' && request.resource.data.startedAt != null) || (resource.data.status == 'STARTED' && request.resource.data.status == 'COMPLETED' && request.resource.data.completedAt != null));
+      allow delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isTeacher() && sameSchool(resource.data.schoolId) && published() && validAnnouncementTarget()
+          && (resource.data.type == 'SCHOOL' || resource.data.type == 'CLASS' && ownsTeacherClass(resource.data.classId) || resource.data.type == 'SECTION' && ownsTeacherScope(resource.data.classId, resource.data.sectionId))
+        || isStudent() && sameSchool(resource.data.schoolId) && published() && validAnnouncementTarget()
+          && (resource.data.type == 'SCHOOL' || resource.data.type == 'CLASS' && ownsStudentClass(resource.data.classId) || resource.data.type == 'SECTION' && ownsStudentClass(resource.data.classId) && ownsStudentSection(resource.data.sectionId));
+      allow create: if request.resource.data.title != '' && request.resource.data.message != '' && request.resource.data.type in ['SCHOOL', 'CLASS', 'SECTION'] && request.resource.data.status in ['DRAFT', 'PUBLISHED'] && request.resource.data.priority in ['NORMAL', 'IMPORTANT', 'URGENT'] && request.resource.data.announcementId == announcementId && ((isAdmin() && sameSchool(request.resource.data.schoolId) && request.resource.data.createdByUid == request.auth.uid && request.resource.data.createdByRole == 'ADMIN')
+        || (isTeacher() && sameSchool(request.resource.data.schoolId) && request.resource.data.createdByUid == request.auth.uid && request.resource.data.createdByRole == 'TEACHER'
+          && request.resource.data.type != 'SCHOOL' && (request.resource.data.type == 'CLASS' && ownsTeacherClass(request.resource.data.classId) || request.resource.data.type == 'SECTION' && ownsTeacherScope(request.resource.data.classId, request.resource.data.sectionId))));
+      allow update: if sameSchool(resource.data.schoolId) && resource.data.createdByUid == request.auth.uid
+        && ((isAdmin() && resource.data.createdByRole == 'ADMIN') || (isTeacher() && resource.data.createdByRole == 'TEACHER' && resource.data.type != 'SCHOOL' && (resource.data.type == 'CLASS' && ownsTeacherClass(resource.data.classId) || resource.data.type == 'SECTION' && ownsTeacherScope(resource.data.classId, resource.data.sectionId))))
+        && request.resource.data.schoolId == resource.data.schoolId && request.resource.data.createdByUid == resource.data.createdByUid && request.resource.data.createdByRole == resource.data.createdByRole;
+      allow delete: if signedIn() && sameSchool(resource.data.schoolId) && resource.data.createdByUid == request.auth.uid;
+    }
+
+    match /attendance/{attendanceId} {
+      allow read: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId)
+          && ownsTeacherScope(resource.data.classId, resource.data.sectionId)
+        || isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid && sameSchool(request.resource.data.schoolId)
+            && ownsTeacherScope(request.resource.data.classId, request.resource.data.sectionId)
+            && exists(/databases/$(database)/documents/studentClassScopes/$(request.resource.data.studentUid + '_' + request.resource.data.classId))
+        && exists(/databases/$(database)/documents/studentSectionScopes/$(request.resource.data.studentUid + '_' + request.resource.data.sectionId))
+          && request.resource.data.status in ['PRESENT', 'ABSENT', 'LATE']
+          && request.resource.data.attendanceId == attendanceId;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid && request.resource.data.teacherUid == request.auth.uid
+          && sameSchool(request.resource.data.schoolId)
+          && ownsTeacherScope(request.resource.data.classId, request.resource.data.sectionId)
+          && resource.data.schoolId == request.resource.data.schoolId
+          && resource.data.classId == request.resource.data.classId
+          && resource.data.sectionId == request.resource.data.sectionId
+          && resource.data.date == request.resource.data.date
+          && resource.data.studentUid == request.resource.data.studentUid
+          && request.resource.data.status in ['PRESENT', 'ABSENT', 'LATE']
+          && request.resource.data.attendanceId == attendanceId;
+      allow delete: if false;
+    }
+
+    match /interventions/{interventionId} {
+      allow get, list: if isAdmin() && sameSchool(resource.data.schoolId)
+        || isTeacher() && sameSchool(resource.data.schoolId) && ownsTeacherAcademicScope(resource.data.classId, resource.data.sectionId, resource.data.subjectId)
+        || isStudent() && resource.data.studentUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create: if isTeacher()
+        && request.resource.data.id == interventionId
+        && request.resource.data.assignedBy == request.auth.uid
+        && request.resource.data.status == 'ASSIGNED'
+        && !('reassessmentId' in request.resource.data)
+        && sameSchool(request.resource.data.schoolId)
+        && ownsInterventionScope(request.resource.data);
+      allow update: if isStudent()
+        && resource.data.studentUid == request.auth.uid
+        && sameSchool(resource.data.schoolId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'completedAt', 'updatedAt'])
+        && ((resource.data.status == 'ASSIGNED' && request.resource.data.status == 'IN_PROGRESS' && request.resource.data.startedAt != null && request.resource.data.completedAt == resource.data.completedAt)
+          || (resource.data.status == 'IN_PROGRESS' && request.resource.data.status == 'COMPLETED' && request.resource.data.completedAt != null && request.resource.data.startedAt == resource.data.startedAt));
+      allow update: if isTeacher()
+        && resource.data.assignedBy == request.auth.uid
+        && sameSchool(resource.data.schoolId)
+        && ownsTeacherAcademicScope(resource.data.classId, resource.data.sectionId, resource.data.subjectId)
+        && resource.data.status == 'COMPLETED'
+        && request.resource.data.status == 'REASSESSED'
+        && request.resource.data.reassessmentId is string
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reassessmentId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /teacherScopes/{scopeId} {
+      allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+    }
+
+    match /teacherClassScopes/{scopeId} {
+      allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+    }
+
+    match /teacherSubjectScopes/{scopeId} {
+      allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid && sameSchool(resource.data.schoolId);
+      allow create, update: if isAdmin() && sameSchool(request.resource.data.schoolId);
+    }
+  }
+}

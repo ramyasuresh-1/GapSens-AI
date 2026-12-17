@@ -1,0 +1,29 @@
+import type { Assessment, AssessmentResult, Attendance, LearningMaterial, MaterialAssignment } from "../../types";
+import type { LearningGapRecord } from "./learningGapEngine";
+import type { InterventionRecord } from "./interventionTracking";
+
+export type SchoolIntelligenceFilters = { academicYear: string; classId: string; sectionId: string; subjectId: string; startDate: string; endDate: string };
+export type SchoolGapSummary = { conceptId: string; conceptName: string; subjectId: string; classId: string; sectionId: string; affectedStudents: number; severity: LearningGapRecord["severity"]; prerequisite?: string };
+export type ClassOverview = { classId: string; sectionId: string; assessmentCount: number; academicPercentage: number | null; attendancePercentage: number | null; gapCount: number; activeInterventions: number; };
+
+export function filterSchoolData<T extends { classId?: string; sectionId?: string; subjectId?: string; academicYear?: string; assessmentDate?: string }>(items: T[], filters: SchoolIntelligenceFilters): T[] {
+  return items.filter((item) => (!filters.academicYear || item.academicYear === filters.academicYear) && (!filters.classId || item.classId === filters.classId) && (!filters.sectionId || item.sectionId === filters.sectionId) && (!filters.subjectId || item.subjectId === filters.subjectId) && (!filters.startDate || !item.assessmentDate || item.assessmentDate >= filters.startDate) && (!filters.endDate || !item.assessmentDate || item.assessmentDate <= filters.endDate));
+}
+
+export function summarizeSchoolGaps(gaps: LearningGapRecord[], filters: SchoolIntelligenceFilters): SchoolGapSummary[] {
+  const filtered = gaps.filter((gap) => (!filters.classId || gap.classId === filters.classId) && (!filters.sectionId || gap.sectionId === filters.sectionId) && (!filters.subjectId || gap.subjectId === filters.subjectId));
+  return [...new Map(filtered.map((gap) => [`${gap.conceptId}|${gap.subjectId}|${gap.classId}|${gap.sectionId}`, gap])).values()].map((gap) => ({ conceptId: gap.conceptId, conceptName: gap.conceptName, subjectId: gap.subjectId, classId: gap.classId, sectionId: gap.sectionId, affectedStudents: new Set(filtered.filter((item) => item.conceptId === gap.conceptId && item.subjectId === gap.subjectId && item.classId === gap.classId && item.sectionId === gap.sectionId).map((item) => item.studentUid)).size, severity: gap.severity, prerequisite: gap.possibleContributingPrerequisites[0]?.conceptName })).sort((left, right) => right.affectedStudents - left.affectedStudents || left.conceptName.localeCompare(right.conceptName));
+}
+
+export function summarizeClassOverview(assessments: Assessment[], results: AssessmentResult[], attendance: Attendance[], gaps: LearningGapRecord[], interventions: InterventionRecord[], filters: SchoolIntelligenceFilters): ClassOverview[] {
+  const filteredAssessments = filterSchoolData(assessments, filters);
+  const assessmentIds = new Set(filteredAssessments.map((assessment) => assessment.assessmentId));
+  const filteredResults = results.filter((result) => assessmentIds.has(result.assessmentId));
+  const keys = [...new Set(filteredAssessments.map((assessment) => `${assessment.classId}|${assessment.sectionId}`))];
+  return keys.map((key) => { const [classId, sectionId] = key.split("|"); const classAssessments = filteredAssessments.filter((assessment) => assessment.classId === classId && assessment.sectionId === sectionId); const classResults = filteredResults.filter((result) => classAssessments.some((assessment) => assessment.assessmentId === result.assessmentId)); const classAttendance = attendance.filter((item) => item.classId === classId && item.sectionId === sectionId && (!filters.startDate || item.date >= filters.startDate) && (!filters.endDate || item.date <= filters.endDate)); const gapCount = gaps.filter((gap) => gap.classId === classId && gap.sectionId === sectionId && (!filters.subjectId || gap.subjectId === filters.subjectId) && gap.severity !== "STRONG").length; return { classId, sectionId, assessmentCount: classResults.length, academicPercentage: classResults.length ? Number((classResults.reduce((sum, result) => sum + result.percentage, 0) / classResults.length).toFixed(2)) : null, attendancePercentage: classAttendance.length ? Number(((classAttendance.filter((item) => item.status === "PRESENT").length / classAttendance.length) * 100).toFixed(2)) : null, gapCount, activeInterventions: interventions.filter((item) => item.classId === classId && item.sectionId === sectionId && !["COMPLETED", "REASSESSED"].includes(item.status)).length }; });
+}
+
+export function resourceSummary(materials: LearningMaterial[], assignments: MaterialAssignment[], gaps: LearningGapRecord[], filters: SchoolIntelligenceFilters) {
+  const filtered = materials.filter((material) => (!filters.classId || material.classId === filters.classId) && (!filters.sectionId || material.sectionId === filters.sectionId) && (!filters.subjectId || material.subjectId === filters.subjectId));
+  return { available: filtered.length, published: filtered.filter((material) => material.status === "ACTIVE").length, linkedToGaps: filtered.filter((material) => gaps.some((gap) => gap.subjectId === material.subjectId && (material.conceptId === gap.conceptId || material.prerequisiteConceptId === gap.possibleContributingPrerequisites[0]?.conceptId))).length, assigned: assignments.filter((assignment) => filtered.some((material) => material.materialId === assignment.materialId)).length, completed: assignments.filter((assignment) => assignment.status === "COMPLETED" && filtered.some((material) => material.materialId === assignment.materialId)).length };
+}

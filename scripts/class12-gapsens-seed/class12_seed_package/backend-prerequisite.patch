@@ -1,0 +1,16 @@
+*** Begin Patch
+*** Update File: src/services/ai/aiLearningService.ts
+@@
+ export const prerequisiteModel: ConceptPrerequisite[] = [
+   { id: "multiplication", subjectId: "math", name: "Multiplication", prerequisiteConceptIds: [] },
+   { id: "division", subjectId: "math", name: "Division", prerequisiteConceptIds: ["multiplication"] },
+   { id: "fractions", subjectId: "math", name: "Fractions", prerequisiteConceptIds: ["division"] },
++  { id: "ml-data-preprocessing", subjectId: "demo-subj-ml", name: "Data Pre-processing", prerequisiteConceptIds: [] },
++  { id: "ml-foundations", subjectId: "demo-subj-ml", name: "Supervised Learning Foundations", prerequisiteConceptIds: ["ml-data-preprocessing"] },
++  { id: "ml-model-evaluation", subjectId: "demo-subj-ml", name: "Model Evaluation", prerequisiteConceptIds: ["ml-foundations"] },
++  { id: "ml-svm", subjectId: "demo-subj-ml", name: "Support Vector Machines", prerequisiteConceptIds: ["ml-foundations"] },
++  { id: "nlp-text-preprocessing", subjectId: "demo-subj-nlp", name: "Text Pre-processing", prerequisiteConceptIds: [] },
++  { id: "nlp-embeddings", subjectId: "demo-subj-nlp", name: "Embeddings", prerequisiteConceptIds: ["nlp-text-preprocessing"] },
++  { id: "nlp-classification", subjectId: "demo-subj-nlp", name: "Text Classification", prerequisiteConceptIds: ["nlp-embeddings"] },
+ ];
+*** End Patch

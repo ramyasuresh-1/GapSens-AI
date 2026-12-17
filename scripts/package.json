@@ -1,0 +1,25 @@
+{
+  "name": "gapsens-ai-scripts",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "GapSens AI demo data seed scripts. Run from monorepo root.",
+  "scripts": {
+    "seed": "tsx runSeed.ts",
+    "remove:legacy-classes": "tsx removeLegacyClassData.ts",
+    "reset": "tsx resetDemoData.ts",
+    "test": "vitest run seedDemoData.test.ts --pool=forks"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "~6.0.2",
+    "vitest": "^4.1.11"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

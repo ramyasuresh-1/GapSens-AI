@@ -1,0 +1,45 @@
+{
+  "name": "gapsens-ai",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "test": "vitest run src/i18n/i18n.test.ts src/services/firestore/organizationValidation.test.ts src/services/firestore/academicService.test.ts src/services/firestore/academicResultDisplay.test.ts src/services/firestore/academicAnalytics.test.ts src/services/firestore/attendanceService.test.ts src/services/firestore/attendanceAnalytics.test.ts src/services/firestore/announcementService.test.ts src/services/ai/learningGapEngine.test.ts src/services/ai/knowledgeGraph.test.ts src/services/ai/riskPrediction.test.ts src/services/ai/riskAnalysisService.test.ts src/services/ai/interventionEngine.test.ts src/services/ai/interventionAnalysisService.test.ts src/services/ai/interventionTracking.test.ts src/services/ai/interventionProgress.test.ts src/services/ai/aiCopilotService.test.ts src/services/ai/resourceRecommendation.test.ts src/services/ai/learningPath.test.ts src/services/ai/learningControlCenter.test.ts src/services/ai/adminSchoolIntelligence.test.ts src/services/ai/adminExecutiveReporting.test.ts src/services/ai/adminExecutiveTrends.test.ts src/services/ai/alertService.test.ts src/services/ai/actionCenterService.test.ts src/services/ai/demoDataseedContracts.test.ts src/services/ai/ocrService.test.ts src/services/firestore/materialService.test.ts src/routes/roleHome.test.ts --pool=forks",
+    "test:rules": "vitest run src/services/firestore/security.rules.test.ts --pool=forks",
+    "format": "prettier --write .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "firebase": "^12.17.1",
+    "gapsens-ai-foundation": "file:..",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-router-dom": "^7.18.2",
+    "tailwindcss": "^4.3.3",
+    "vite-plugin-pwa": "^1.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.4",
+    "autoprefixer": "^10.5.4",
+    "eslint": "^10.8.1",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.4",
+    "oxlint": "^1.75.0",
+    "postcss": "^8.5.26",
+    "prettier": "^3.9.6",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.67.0",
+    "vite": "^8.2.0",
+    "vitest": "^4.1.11"
+  }
+}

@@ -1,0 +1,6 @@
+import { Outlet, Link } from "react-router-dom";
+import { APP_NAME } from "../config/constants";
+import { OfflineIndicator } from "../components/feedback/OfflineIndicator";
+import { useI18n, type Language } from "../i18n";
+
+export function PublicLayout() { const { language, setLanguage, t } = useI18n(); return <div className="min-h-screen bg-slate-950 text-slate-100"><header className="border-b border-slate-800"><div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5"><Link to="/" className="text-lg font-bold tracking-tight text-white">{APP_NAME}<span className="text-cyan-300">.</span></Link><div className="flex items-center gap-4"><label className="sr-only" htmlFor="public-language-selector">{t("navigation.language")}</label><select id="public-language-selector" aria-label={t("navigation.language")} value={language} onChange={(event) => setLanguage(event.target.value as Language)} className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"><option value="en">English</option><option value="ta">தமிழ்</option><option value="hi">हिन्दी</option></select><Link to="/login" className="text-sm text-slate-300 hover:text-white">Foundation access</Link></div></div></header><Outlet /><OfflineIndicator /></div>; }

@@ -1,0 +1,25 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function userProfile() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    function sameSchool(schoolId) { return signedIn() && userProfile().schoolId == schoolId; }
+    function isTeacher() { return signedIn() && userProfile().role == 'TEACHER' && userProfile().profileStatus == 'ACTIVE'; }
+
+    match /materials/{schoolId}/{teacherUid}/{materialId} {
+      allow read: if sameSchool(schoolId);
+      allow write: if isTeacher() && teacherUid == request.auth.uid && sameSchool(schoolId) && request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024 && request.resource.contentType in ['application/pdf', 'video/mp4', 'text/plain', 'image/png', 'image/jpeg'];
+    }
+    match /markSheets/{schoolId}/{teacherUid}/{fileName} {
+      // Teachers may upload mark-sheet images/PDFs for OCR processing.
+      // Only the uploading teacher can write; only teachers in the same school can read.
+      // Files are transient (used for OCR then discarded) — max 10 MB, images/PDF only.
+      allow read: if isTeacher() && teacherUid == request.auth.uid && sameSchool(schoolId);
+      allow write: if isTeacher() && teacherUid == request.auth.uid && sameSchool(schoolId)
+                   && request.resource.size > 0
+                   && request.resource.size <= 10 * 1024 * 1024
+                   && request.resource.contentType in ['image/jpeg', 'image/png', 'application/pdf'];
+      allow delete: if isTeacher() && teacherUid == request.auth.uid && sameSchool(schoolId);
+    }
+  }
+}
